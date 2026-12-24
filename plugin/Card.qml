@@ -42,20 +42,33 @@ Column {
     iconSize: Style.font.iconLarge
   }
 
-  // With several thermostats, a click goes to the next.
   Label {
     anchors.horizontalCenter: parent.horizontalCenter
-    visible: root.widget.connected && (root.widget.demo || root.widget.thermostats.length > 1)
-    width: Math.min(implicitWidth, parent.width)
-    elide: Text.ElideRight
-    text: !root.t ? "" : root.widget.demo ? root.strings.t("demo").arg(root.t.name) : root.t.name
-    color: next.containsMouse ? root.ink : root.dim
-    MouseArea {
-      id: next
-      anchors.fill: parent
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onClicked: root.widget.chooseNext()
+    visible: root.widget.connected && root.widget.demo
+    text: root.strings.t("demo")
+    color: root.dim
+  }
+
+  Grid {
+    id: tabs
+    width: parent.width
+    visible: root.widget.connected && root.widget.thermostats.length > 1
+    columns: 2
+    spacing: Style.space(4)
+
+    Repeater {
+      model: root.widget.thermostats
+      Button {
+        required property var modelData
+        readonly property bool on: root.t !== null && root.t.id === modelData.id
+        width: (tabs.width - tabs.spacing) / 2
+        horizontalPadding: Style.space(4)
+        text: modelData.name + " " + root.widget.degrees(modelData.temperature) + "°"
+        fontSize: Style.font.bodySmall
+        foreground: on ? root.ink : root.dim
+        background: on ? Util.alpha(root.ink, 0.1) : "transparent"
+        onClicked: root.widget.choose(modelData.id)
+      }
     }
   }
 
@@ -113,6 +126,8 @@ Column {
       }
       Label {
         anchors.horizontalCenter: parent.horizontalCenter
+        // With several, it's beside each name.
+        visible: !tabs.visible || (root.t !== null && !root.t.online)
         text: !root.t ? "" : !root.t.online ? root.strings.t("offline")
           : root.strings.t("inside").arg(root.widget.degrees(root.t.temperature))
         color: root.dim

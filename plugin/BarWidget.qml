@@ -20,17 +20,17 @@ BarWidget {
   property string chosenId: ""
   property var error: null
   property double readAt: 0
-  // What the user asked for and the thermostat hasn't confirmed: mode, eco,
-  // temps ([one] or [heat, cool]) and fan.
-  property var draft: ({})
+  // What the user asked for and a thermostat hasn't confirmed, by its id: mode,
+  // eco, temps ([one] or [heat, cool]) and fan.
+  property var drafts: ({})
 
   property bool popupOpen: false
   property int edits: 0
 
   readonly property var current: pickCurrent()
   // `current` with the draft laid over it.
-  readonly property var shown: overlay(current, draft)
-  readonly property bool pending: Object.keys(draft).length > 0
+  readonly property var shown: overlay(current, draftOf(current))
+  readonly property bool pending: Object.keys(drafts).length > 0
   readonly property bool connected: current !== null && !(error && error.code === "signed_out")
   readonly property string errorText: !error || error.code === "signed_out" ? ""
     : error.code === "no_answer" ? words.t("noAnswer") : String(error.message || "").slice(0, 300)
@@ -66,6 +66,16 @@ BarWidget {
     var fits = !t.eco && (t.mode === "auto"
       || (before === "heating" && t.mode === "heat") || (before === "cooling" && t.mode === "cool"))
     return fits ? before : "idle"
+  }
+
+  function draftOf(t) { return t && drafts[t.id] || {} }
+
+  // `drafts` with one thermostat's replaced, or dropped if there's nothing in it.
+  function withDraft(id, draft) {
+    var next = Object.assign({}, drafts)
+    if (Object.keys(draft).length) next[id] = draft
+    else delete next[id]
+    return next
   }
 
   function overlay(t, d) {
@@ -126,7 +136,7 @@ BarWidget {
   }
 
   onDemoChanged: {
-    publish({ thermostats: [], error: null, draft: {} })
+    publish({ thermostats: [], error: null, drafts: {} })
     Qt.callLater(refresh)
   }
 
@@ -134,19 +144,16 @@ BarWidget {
 
   // --------------------------------------------------------------- changing
 
-  function chooseNext() {
-    if (pending || thermostats.length < 2) return
-    publish({ chosenId: thermostats[(thermostats.indexOf(current) + 1) % thermostats.length].id })
-  }
+  function choose(id) { publish({ chosenId: id }) }
 
   function want(kind, value) {
     if (!current) return
-    var next = Object.assign({}, draft)
+    var next = Object.assign({}, draftOf(current))
     next[kind] = value
     // A target belongs to the mode it was set in.
     if (kind === "mode" || kind === "eco") delete next.temps
     edits++
-    publish({ draft: next, error: null })
+    publish({ drafts: withDraft(current.id, next), error: null })
     sendTimer.interval = kind === "temps" ? 1500 : 500
     sendTimer.restart()
   }
@@ -178,22 +185,23 @@ BarWidget {
       next = [Math.min(snap(heat), cool - l.gap), cool]
     }
     // Dragging within a degree is not a change.
-    if (JSON.stringify(next) !== JSON.stringify(draft.temps)) want("temps", next)
+    if (JSON.stringify(next) !== JSON.stringify(draftOf(current).temps)) want("temps", next)
   }
 
   function send() {
-    if (changer.busy) return
-    var order = ["mode", "eco", "temps", "fan"]
-    for (var i = 0; i < order.length; i++) {
-      var kind = order[i], value = draft[kind]
-      if (value === undefined) continue
-      var args = kind === "temps" ? ["set"].concat(value.map(function(v) { return v + current.unit }))
-        : kind === "eco" ? ["eco", value ? "on" : "off"] : [kind, value]
-      changer.kind = kind
-      changer.value = value
-      changer.run((demo ? ["--demo"] : []).concat(args, ["--thermostat=" + current.id]))
-      return
-    }
+    if (changer.busy || !pending) return
+    var id = Object.keys(drafts)[0], draft = drafts[id]
+    var kind = ["mode", "eco", "temps", "fan"].filter(function(k) { return draft[k] !== undefined })[0]
+    var value = draft[kind]
+    var t = thermostats.filter(function(t) { return t.id === id })[0]
+    // No longer on the account.
+    if (!t) return publish({ drafts: withDraft(id, {}) })
+    var args = kind === "temps" ? ["set"].concat(value.map(function(v) { return v + t.unit }))
+      : kind === "eco" ? ["eco", value ? "on" : "off"] : [kind, value]
+    changer.thermostatId = id
+    changer.kind = kind
+    changer.value = value
+    changer.run((demo ? ["--demo"] : []).concat(args, ["--thermostat=" + id]))
   }
 
   // Google allows only a few changes a minute, so wait for the last click. A new
@@ -205,20 +213,22 @@ BarWidget {
 
   Command {
     id: changer
+    property string thermostatId: ""
     property string kind: ""
     property var value: null
     program: root.program
     onFinished: function(reply, error) {
       if (!reply || !reply.thermostat) {
-        root.publish({ draft: {}, error: error || { code: "no_answer", message: "" } })
+        root.publish({ drafts: root.withDraft(thermostatId, {}), error: error || { code: "no_answer", message: "" } })
+        if (root.pending && !sendTimer.running) sendTimer.restart()
         return
       }
-      var next = Object.assign({}, root.draft)
+      var next = Object.assign({}, root.drafts[thermostatId])
       // Unless they've changed their mind since.
       if (next[kind] === value) delete next[kind]
       var changed = reply.thermostat
       root.publish({
-        draft: next,
+        drafts: root.withDraft(thermostatId, next),
         thermostats: root.thermostats.map(function(t) {
           return t.id === changed.id ? Object.assign({ running: root.stillRunning(t.running, changed) }, changed) : t
         })

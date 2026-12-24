@@ -4,6 +4,7 @@ Your Nest thermostat in the [Omarchy](https://omarchy.org) bar. One icon shows w
 
 - Drag or scroll the ring, or use − and +.
 - Right-click the icon to show or hide the temperature beside it.
+- Several thermostats sit side by side at the top; click one to control it.
 - Heat, Cool, Auto, Off, Eco and the fan are one click each.
 - Talks only to Google, with your own credentials, kept in your system keyring.
 

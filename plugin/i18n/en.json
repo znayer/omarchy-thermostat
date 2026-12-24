@@ -2,7 +2,7 @@
   "tooltip.reading": "%1: %2°",
   "tooltip.stale": "Thermostat isn't answering",
   "tooltip.disconnected": "Connect your Nest",
-  "demo": "%1 · demo",
+  "demo": "demo",
   "inside": "inside %1°",
   "offline": "offline",
   "off": "Off",
