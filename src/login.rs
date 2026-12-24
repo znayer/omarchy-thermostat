@@ -1,12 +1,14 @@
 //! `thermostat login` and `logout`: gets the user's own Google credentials into the keyring.
 
+use crate::backend::ThermostatBackend;
 use crate::backend::oauth::{
-    bind_callback_listener, build_authorization_url, exchange_auth_code, generate_csrf_state,
-    wait_for_oauth_callback,
+    bind_callback_listener, build_authorization_url, build_renewal_url, exchange_auth_code,
+    generate_csrf_state, wait_for_oauth_callback,
 };
-use crate::backend::sdm::DEFAULT_TOKEN_ENDPOINT;
-use crate::config::{AppConfig, KeyringSecretStore, SecretStore, StoredSecrets};
+use crate::backend::sdm::{DEFAULT_TOKEN_ENDPOINT, SdmClient, SdmClientConfig};
+use crate::config::{AppConfig, KeyringSecretStore, MemorySecretStore, SecretStore, StoredSecrets};
 use std::io::{self, Write};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
@@ -54,17 +56,62 @@ pub fn login() -> Result<(), String> {
     let secrets = runtime.block_on(sign_in(
         &config,
         client_secret,
+        false,
         DEFAULT_TOKEN_ENDPOINT,
-        |url| {
-            println!("\nOpening Google in your browser. If it doesn't open, go to:\n{url}\n");
-            println!("\"Google hasn't verified this app\" is about your own project: choose Advanced, then continue.");
-            let _ = open::that_detached(url);
-        },
+        open_browser,
     ))?;
     store.save_secrets(&secrets).map_err(|e| e.to_string())?;
     config.save_default().map_err(|e| e.to_string())?;
     println!("\nSigned in.");
     Ok(())
+}
+
+/// A new sign-in with everything already saved. Google's page for picking thermostats can fail for
+/// an account that has been through it before, so this doesn't go there. The old sign-in stays
+/// unless the new one is seen to work.
+pub fn renew() -> Result<(), String> {
+    let config = AppConfig::load_default().map_err(|e| e.to_string())?;
+    let store = KeyringSecretStore;
+    let saved = store.load_secrets().map_err(|e| e.to_string())?;
+    let (Some(project_id), Some(client_id), Some(client_secret)) =
+        (&config.project_id, &config.client_id, saved.client_secret)
+    else {
+        return Err("There's no sign-in to renew. Run: thermostat login".to_string());
+    };
+    let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    let secrets = runtime.block_on(async {
+        let secrets = sign_in(
+            &config,
+            client_secret,
+            true,
+            DEFAULT_TOKEN_ENDPOINT,
+            open_browser,
+        )
+        .await?;
+        let client = SdmClient::new(
+            SdmClientConfig::new(project_id, client_id),
+            secrets.clone(),
+            Arc::new(MemorySecretStore::default()),
+        )
+        .map_err(|e| e.to_string())?;
+        match client.list_devices().await {
+            Ok(found) if !found.is_empty() => Ok(secrets),
+            Ok(_) => Err("no thermostats are shared with it".to_string()),
+            Err(e) => Err(e.to_string()),
+        }
+        .map_err(|e| format!("The new sign-in can't be used, so the old one was kept: {e}."))
+    })?;
+    store.save_secrets(&secrets).map_err(|e| e.to_string())?;
+    println!("\nSigned in.");
+    Ok(())
+}
+
+fn open_browser(url: &str) {
+    println!("\nOpening Google in your browser. If it doesn't open, go to:\n{url}\n");
+    println!(
+        "\"Google hasn't verified this app\" is about your own project: choose Advanced, then continue."
+    );
+    let _ = open::that_detached(url);
 }
 
 pub fn logout() -> Result<String, String> {
@@ -79,6 +126,7 @@ pub fn logout() -> Result<String, String> {
 async fn sign_in(
     config: &AppConfig,
     client_secret: String,
+    renew: bool,
     token_endpoint: &str,
     open_url: impl FnOnce(&str),
 ) -> Result<StoredSecrets, String> {
@@ -86,8 +134,12 @@ async fn sign_in(
     let client_id = config.client_id.as_deref().unwrap_or_default();
     let redirect_uri = config.redirect_uri();
     let state = generate_csrf_state().map_err(|e| e.to_string())?;
-    let url = build_authorization_url(project_id, client_id, &redirect_uri, &state)
-        .map_err(|e| e.to_string())?;
+    let url = if renew {
+        build_renewal_url(client_id, &redirect_uri, &state)
+    } else {
+        build_authorization_url(project_id, client_id, &redirect_uri, &state)
+    }
+    .map_err(|e| e.to_string())?;
     let (listener, _) = bind_callback_listener(config.oauth_port)
         .await
         .map_err(|e| e.to_string())?;
@@ -197,7 +249,7 @@ mod tests {
         (endpoint, asked)
     }
 
-    async fn run(reply: &'static str) -> (Result<StoredSecrets, String>, String) {
+    async fn run(renew: bool, reply: &'static str) -> (Result<StoredSecrets, String>, String) {
         let port = {
             let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
             free.local_addr().unwrap().port()
@@ -209,7 +261,8 @@ mod tests {
             ..AppConfig::default()
         };
         let (endpoint, asked) = fake_google(reply).await;
-        let result = sign_in(&config, "hush".into(), &endpoint, |url| {
+        let result = sign_in(&config, "hush".into(), renew, &endpoint, |url| {
+            assert_eq!(url.contains("partnerconnections"), !renew);
             // The browser: Google sends the user back with the state it was given.
             let url = url::Url::parse(url).unwrap();
             let state = url.query_pairs().find(|(k, _)| k == "state").unwrap().1;
@@ -222,8 +275,17 @@ mod tests {
 
     #[tokio::test]
     async fn signing_in_trades_the_code_for_lasting_tokens() {
-        let (result, asked) =
-            run(r#"{"access_token":"a","refresh_token":"r","expires_in":3600}"#).await;
+        for renew in [false, true] {
+            signs_in(renew).await;
+        }
+    }
+
+    async fn signs_in(renew: bool) {
+        let (result, asked) = run(
+            renew,
+            r#"{"access_token":"a","refresh_token":"r","expires_in":3600}"#,
+        )
+        .await;
         let secrets = result.unwrap();
         assert!(secrets.is_authenticated());
         assert_eq!(secrets.refresh_token.as_deref(), Some("r"));
@@ -234,7 +296,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_sign_in_that_would_not_last_is_refused() {
-        let (result, _) = run(r#"{"access_token":"a","expires_in":3600}"#).await;
+        let (result, _) = run(false, r#"{"access_token":"a","expires_in":3600}"#).await;
         assert!(result.unwrap_err().contains("lasting access"));
     }
 

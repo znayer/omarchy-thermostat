@@ -28,6 +28,8 @@ omarchy bar set znayer.thermostat demo true --json
 
 Click the widget, or run `thermostat login`. Google has everyone set up their own access: about 15 minutes, and $5 once, paid to Google. The command lists the steps.
 
+To sign in again later, `thermostat login --renew` skips the setup and the page for picking thermostats.
+
 ## Commands
 
 ```bash

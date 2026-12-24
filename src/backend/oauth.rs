@@ -21,6 +21,9 @@ pub const SDM_OAUTH_SCOPE: &str = "https://www.googleapis.com/auth/sdm.service";
 /// Base URL for Google Nest Partner Connections Manager.
 pub const PARTNER_CONNECTIONS_BASE: &str = "https://nestservices.google.com/partnerconnections";
 
+/// Google's ordinary OAuth 2.0 sign-in page.
+pub const GOOGLE_AUTH_ENDPOINT: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+
 /// Errors returned during OAuth setup, callback listening, or token exchange.
 #[derive(Debug, Clone, Error)]
 pub enum OAuthError {
@@ -73,7 +76,8 @@ pub fn generate_csrf_state() -> Result<String, OAuthError> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-/// Build the official Google Nest Partner Connections Manager authorization URL.
+/// Build the official Google Nest Partner Connections Manager authorization URL, where the user
+/// also picks which thermostats to share.
 pub fn build_authorization_url(
     project_id: &str,
     client_id: &str,
@@ -81,15 +85,35 @@ pub fn build_authorization_url(
     state: &str,
 ) -> Result<String, OAuthError> {
     let project_id = project_id.trim();
+    if project_id.is_empty() {
+        return Err(OAuthError::InvalidUrl("Project ID is required".to_string()));
+    }
+    let base = format!("{PARTNER_CONNECTIONS_BASE}/{project_id}/auth");
+    consent_url(&base, client_id, redirect_uri, state)
+}
+
+/// Build Google's ordinary sign-in URL, for someone who has already picked their thermostats.
+pub fn build_renewal_url(
+    client_id: &str,
+    redirect_uri: &str,
+    state: &str,
+) -> Result<String, OAuthError> {
+    consent_url(GOOGLE_AUTH_ENDPOINT, client_id, redirect_uri, state)
+}
+
+fn consent_url(
+    base: &str,
+    client_id: &str,
+    redirect_uri: &str,
+    state: &str,
+) -> Result<String, OAuthError> {
     let client_id = client_id.trim();
-    if project_id.is_empty() || client_id.is_empty() {
+    if client_id.is_empty() {
         return Err(OAuthError::InvalidUrl(
-            "Project ID and OAuth Client ID are required".to_string(),
+            "OAuth Client ID is required".to_string(),
         ));
     }
-
-    let base = format!("{PARTNER_CONNECTIONS_BASE}/{project_id}/auth");
-    let mut url = Url::parse(&base).map_err(|e| OAuthError::InvalidUrl(e.to_string()))?;
+    let mut url = Url::parse(base).map_err(|e| OAuthError::InvalidUrl(e.to_string()))?;
     url.query_pairs_mut()
         .append_pair("redirect_uri", redirect_uri)
         .append_pair("access_type", "offline")

@@ -71,7 +71,11 @@ pub enum Command {
         options: Options,
     },
     /// Connect your Nest, or sign in again
-    Login,
+    Login {
+        /// Sign in again with the saved IDs, without picking thermostats again
+        #[arg(long)]
+        renew: bool,
+    },
     /// Remove your Google credentials from this computer
     Logout,
 }
@@ -849,7 +853,7 @@ async fn answer(session: &mut Session, command: Command) -> Result<Answer, Failu
             })
             .await
         }
-        Command::Login | Command::Logout => unreachable!("handled without a session"),
+        Command::Login { .. } | Command::Logout => unreachable!("handled without a session"),
     }
 }
 
@@ -860,7 +864,7 @@ fn wants_json(command: &Command) -> bool {
         | Command::Mode { options, .. }
         | Command::Eco { options, .. }
         | Command::Fan { options, .. } => options.json,
-        Command::Login | Command::Logout => false,
+        Command::Login { .. } | Command::Logout => false,
     }
 }
 
@@ -892,9 +896,13 @@ fn execute(command: Command, demo: bool, json: bool) -> Result<String, Failure> 
 pub fn run(command: Command, demo: bool) -> ExitCode {
     let json = wants_json(&command);
     let result = match command {
-        Command::Login => login::login()
-            .map_err(|err| Failure::new("login", err))
-            .and_then(|()| execute(status_of_everything(), demo, json)),
+        Command::Login { renew } => if renew {
+            login::renew()
+        } else {
+            login::login()
+        }
+        .map_err(|err| Failure::new("login", err))
+        .and_then(|()| execute(status_of_everything(), demo, json)),
         Command::Logout => login::logout().map_err(|err| Failure::new("logout", err)),
         command => execute(command, demo, json),
     };

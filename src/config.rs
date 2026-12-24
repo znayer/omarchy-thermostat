@@ -7,7 +7,6 @@ use std::fmt;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-#[cfg(test)]
 use std::sync::RwLock;
 use thiserror::Error;
 
@@ -265,14 +264,12 @@ impl SecretStore for KeyringSecretStore {
     }
 }
 
-/// Thread-safe in-memory [`SecretStore`] for tests.
-#[cfg(test)]
+/// Thread-safe in-memory [`SecretStore`], for tests and for trying out a new sign-in.
 #[derive(Debug, Default)]
 pub struct MemorySecretStore {
     inner: RwLock<StoredSecrets>,
 }
 
-#[cfg(test)]
 impl SecretStore for MemorySecretStore {
     fn load_secrets(&self) -> Result<StoredSecrets, ConfigError> {
         Ok(self.inner.read().expect("memory store poisoned").clone())
