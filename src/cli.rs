@@ -29,6 +29,9 @@ use std::sync::Arc;
 const LONGEST_WAIT_SECS: i64 = 65;
 /// How old a reading may be and still be shown when it's too soon to take another.
 const READING_SECS: i64 = 60;
+/// How often, and how long after, to look for the targets that come with a new mode.
+const READ_BACK_TRIES: usize = 3;
+const READ_BACK_PAUSE: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
@@ -284,7 +287,7 @@ struct Report {
     humidity: Option<f64>,
     mode: &'static str,
     modes: Vec<&'static str>,
-    /// What it's working towards: `null` when off, and in Eco the Eco range.
+    /// What it's working towards: `null` when off or not known yet, and in Eco the Eco range.
     target: Option<Target>,
     eco: bool,
     /// Left out right after a change, when the equipment may not have caught up.
@@ -350,6 +353,7 @@ impl Report {
             mode: mode_name(t.mode),
             modes: t.available_modes.iter().copied().map(mode_name).collect(),
             target: match t.mode {
+                _ if !has_targets(t) => None,
                 ThermostatMode::Off => None,
                 ThermostatMode::Heat => target(heat, None),
                 ThermostatMode::Cool => target(None, cool),
@@ -635,6 +639,27 @@ impl Session {
         Ok((changed, sent > 0))
     }
 
+    /// Reads a changed thermostat again if its targets aren't known: Google leaves out the ones the
+    /// old mode didn't use. Failing to isn't an error, as the change itself was made.
+    async fn with_targets(&mut self, changed: Thermostat) -> Thermostat {
+        for _ in 0..READ_BACK_TRIES {
+            if has_targets(&changed) || !self.count(|limits| limits.gets.is_ready(Utc::now())) {
+                break;
+            }
+            tokio::time::sleep(READ_BACK_PAUSE).await;
+            let Ok(seen) = self.read_one(Some(&changed.id)).await else {
+                break;
+            };
+            // It may take a moment to show the change.
+            let arrived = seen.mode == changed.mode && seen.eco.mode == changed.eco.mode;
+            if arrived && has_targets(&seen) {
+                self.remember(&seen);
+                return seen;
+            }
+        }
+        changed
+    }
+
     /// Keeps the last reading in step with a change, in case it's reused.
     fn remember(&mut self, changed: &Thermostat) {
         self.count(|limits| {
@@ -644,6 +669,18 @@ impl Session {
             }
         });
     }
+}
+
+/// Whether every target the current mode works towards is known.
+fn has_targets(t: &Thermostat) -> bool {
+    let (heat, cool) = (t.setpoint.heat_celsius, t.setpoint.cool_celsius);
+    t.is_eco_active()
+        || match t.mode {
+            ThermostatMode::Off => true,
+            ThermostatMode::Heat => heat.is_some(),
+            ThermostatMode::Cool => cool.is_some(),
+            ThermostatMode::HeatCool => heat.is_some() && cool.is_some(),
+        }
 }
 
 /// Says so when only part of a change was made.
@@ -779,6 +816,7 @@ async fn change<W: FnOnce(&mut Wish)>(
     }
     let wish = plan(&thermostat, &session.config)?;
     let (after, changed) = session.change(&thermostat, wish).await?;
+    let after = session.with_targets(after).await;
     let report = Report::new(&after, session.config.temperature_unit, !changed);
     let mut text = report.describe();
     if !changed {
@@ -1086,6 +1124,18 @@ mod tests {
         let upstairs = home.room("demo-upstairs").await;
         assert!((celsius_to_fahrenheit(upstairs.effective_heat_c()) - 66.0).abs() < 0.05);
         assert!((celsius_to_fahrenheit(upstairs.effective_cool_c()) - 76.0).abs() < 0.05);
+    }
+
+    /// Google leaves out the targets a mode doesn't use, so they aren't known when it changes.
+    #[tokio::test]
+    async fn a_new_mode_comes_with_all_its_targets() {
+        let home = Home::new();
+        let both = json!({ "heat": 72.0, "cool": 76.0 });
+        let auto = home.run("mode auto -t demo-living-room").await.unwrap();
+        assert_eq!(auto.json["thermostat"]["target"], both);
+        home.run("eco on -t demo-living-room").await.unwrap();
+        let back = home.run("eco off -t demo-living-room").await.unwrap();
+        assert_eq!(back.json["thermostat"]["target"], both);
     }
 
     #[tokio::test]

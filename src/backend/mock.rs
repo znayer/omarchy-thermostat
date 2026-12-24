@@ -228,6 +228,19 @@ impl MockBackend {
         device.hvac_status = device.compute_expected_hvac_status();
     }
 
+    /// A reading as Google gives it: without the targets the current mode doesn't use.
+    fn reading(device: &Thermostat) -> Thermostat {
+        let mut reading = device.clone();
+        let (mode, eco) = (device.mode, device.is_eco_active());
+        if eco || !matches!(mode, ThermostatMode::Heat | ThermostatMode::HeatCool) {
+            reading.setpoint.heat_celsius = None;
+        }
+        if eco || !matches!(mode, ThermostatMode::Cool | ThermostatMode::HeatCool) {
+            reading.setpoint.cool_celsius = None;
+        }
+        reading
+    }
+
     fn validate_online(device: &Thermostat) -> Result<(), BackendError> {
         if !device.is_online() {
             return Err(BackendError::DeviceOffline);
@@ -263,7 +276,7 @@ impl ThermostatBackend for MockBackend {
         for device in devices.iter_mut() {
             Self::refresh_device_dynamics(device, self.simulate_drift);
         }
-        Ok(devices.clone())
+        Ok(devices.iter().map(Self::reading).collect())
     }
 
     async fn get_device(&self, device_id: &str) -> Result<Thermostat, BackendError> {
@@ -275,7 +288,7 @@ impl ThermostatBackend for MockBackend {
             .find(|d| d.id == device_id)
             .ok_or_else(|| BackendError::NotFound(device_id.to_string()))?;
         Self::refresh_device_dynamics(device, self.simulate_drift);
-        Ok(device.clone())
+        Ok(Self::reading(device))
     }
 
     async fn set_mode(&self, device_id: &str, mode: ThermostatMode) -> Result<(), BackendError> {

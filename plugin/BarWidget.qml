@@ -261,10 +261,18 @@ BarWidget {
     return I18n.formatNumber(value, current && current.unit === "C" && value % 1 !== 0 ? 1 : 0)
   }
 
+  // Whether any thermostat is heating or cooling, the one shown first.
+  readonly property string running: {
+    var all = [shown].concat(thermostats.map(function(t) { return overlay(t, draftOf(t)) }))
+    for (var i = 0; i < all.length; i++)
+      if (all[i] && all[i].online && (all[i].running === "heating" || all[i].running === "cooling")) return all[i].running
+    return "idle"
+  }
+
   readonly property string icon: !connected || !shown ? "󱔱"
-    : shown.eco ? "󰌪"
-    : shown.running === "heating" ? "󰈸"
-    : shown.running === "cooling" ? "󰜗" : "󰔏"
+    : running === "heating" ? "󰈸"
+    : running === "cooling" ? "󰜗"
+    : shown.eco ? "󰌪" : "󰔏"
 
   Translations { id: words; directory: Qt.resolvedUrl("i18n") }
 

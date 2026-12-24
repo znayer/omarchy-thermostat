@@ -65,6 +65,10 @@ impl Lane {
             .max(Duration::zero())
     }
 
+    pub fn is_ready(&self, now: DateTime<Utc>) -> bool {
+        self.wait(now).is_zero()
+    }
+
     pub fn record(&mut self, now: DateTime<Utc>) {
         let hour_ago = now - Duration::seconds(3600);
         self.sent.retain(|t| (hour_ago..=now).contains(t));
