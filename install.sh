@@ -35,4 +35,6 @@ fi
 install -Dm755 "$repo/target/release/thermostat" "$bin"
 mkdir -p "$(dirname "$plugin")"
 ln -sfn "$repo/plugin" "$plugin"
+# The shell keeps a plugin's code until it restarts.
+omarchy restart shell || true
 echo "Installed. Put it on the bar with: omarchy bar put $id --section right"

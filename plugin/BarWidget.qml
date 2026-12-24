@@ -39,6 +39,8 @@ BarWidget {
 
   function peers() {
     var all = bar && typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : []
+    // One that is being loaded or replaced isn't a widget yet.
+    all = all.filter(function(w) { return w && "thermostats" in w })
     return all.length ? all : [root]
   }
 
