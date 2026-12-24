@@ -21,6 +21,8 @@ $5, once, paid to Google. Use the personal Google account your Nest is on.
   2. Turn on the API:   https://console.cloud.google.com/apis/library/smartdevicemanagement.googleapis.com
   3. Consent screen:    https://console.cloud.google.com/auth/audience
      Choose External, then Publish app. Left in Testing, you're signed out every 7 days.
+     Publishing needs a home page and a privacy policy link, on a domain of yours, under
+     Branding. Without them, add yourself as a test user instead.
   4. OAuth client:      https://console.cloud.google.com/apis/credentials
      Type Web application, with this redirect address:
      {redirect}
