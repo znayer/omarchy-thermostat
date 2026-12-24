@@ -1,0 +1,18 @@
+{
+  "tooltip.reading": "%1: %2°",
+  "tooltip.stale": "Thermostat isn't answering",
+  "tooltip.disconnected": "Connect your Nest",
+  "demo": "%1 · demo",
+  "inside": "inside %1°",
+  "offline": "offline",
+  "off": "Off",
+  "mode.heat": "Heat",
+  "mode.cool": "Cool",
+  "mode.auto": "Auto",
+  "mode.off": "Off",
+  "eco": "Eco",
+  "fan": "Fan, 30 min",
+  "fanOn": "Stop fan",
+  "connect": "Connect your Nest",
+  "noAnswer": "The thermostat command didn't answer. Run install.sh again."
+}

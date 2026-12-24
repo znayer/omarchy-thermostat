@@ -1,0 +1,7 @@
+/target/
+.env*
+*.secret
+client_secret*.json
+credentials.json
+tokens.json
+*.log

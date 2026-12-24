@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "znayer.thermostat",
+  "name": "Thermostat",
+  "version": "0.1.0",
+  "author": "znayer",
+  "license": "MIT",
+  "description": "Your Nest thermostat in the bar: the temperature at a glance, and the controls a click away",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Thermostat",
+    "description": "Indoor temperature, with the thermostat's controls in a card",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": { "demo": false, "thermostat": "", "refreshMinutes": 5 },
+    "schema": [
+      { "key": "demo", "type": "boolean", "label": "Demo", "defaultValue": false, "description": "Use simulated thermostats instead of your Nest." },
+      { "key": "thermostat", "type": "string", "label": "Thermostat", "defaultValue": "", "description": "Name of the one to show first, if you have several." },
+      { "key": "refreshMinutes", "type": "integer", "label": "Minutes between readings", "min": 1, "max": 60, "step": 1, "defaultValue": 5 }
+    ]
+  }
+}

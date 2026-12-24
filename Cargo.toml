@@ -1,0 +1,39 @@
+[package]
+name = "omarchy-thermostat"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+description = "A Nest thermostat in the Omarchy bar, and the command behind it"
+license = "MIT"
+repository = "https://github.com/znayer/omarchy-thermostat"
+
+[[bin]]
+name = "thermostat"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+directories = "6"
+keyring = "4"
+open = "5"
+rand = "0.10"
+reqwest = { version = "0.13", features = ["json", "form"] }
+rpassword = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util"] }
+tokio-util = "0.7"
+toml = "0.9"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+strip = true
