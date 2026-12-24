@@ -1,8 +1,9 @@
 # Omarchy Thermostat
 
-Your Nest thermostat in the [Omarchy](https://omarchy.org) bar. The temperature at a glance; click for the dial.
+Your Nest thermostat in the [Omarchy](https://omarchy.org) bar. One icon shows whether it's heating, cooling, idle or in Eco; click it for the dial.
 
 - Drag or scroll the ring, or use − and +.
+- Right-click the icon to show or hide the temperature beside it.
 - Heat, Cool, Auto, Off, Eco and the fan are one click each.
 - Talks only to Google, with your own credentials, kept in your system keyring.
 

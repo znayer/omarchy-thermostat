@@ -10,6 +10,7 @@ BarWidget {
   implicitHeight: button.implicitHeight
 
   property bool demo: setting("demo", false) === true
+  property bool showTemperature: setting("showTemperature", false) === true
   readonly property string program: Quickshell.env("HOME") + "/.local/bin/thermostat"
   readonly property int refreshMs: Math.max(1, Math.min(60, Number(setting("refreshMinutes", 5)) || 5)) * 60000
 
@@ -232,6 +233,11 @@ BarWidget {
     onTriggered: root.refresh()
   }
 
+  // Saved in shell.json, which also brings the other monitors along.
+  function toggleTemperature() {
+    Quickshell.execDetached(["omarchy", "bar", "set", moduleName, "showTemperature", String(!showTemperature), "--json"])
+  }
+
   function connectNest() {
     close()
     Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", program + " login"])
@@ -254,12 +260,15 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.connected ? root.icon + (root.vertical ? "\n" : " ") + root.degrees(root.current.temperature) + "°" : root.icon
+    text: root.connected && root.showTemperature ? root.icon + (root.vertical ? "\n" : " ") + root.degrees(root.current.temperature) + "°" : root.icon
     dimmed: !root.connected || !root.current.online || root.error !== null
     tooltipText: !root.connected ? words.t("tooltip.disconnected")
       : root.error ? words.t("tooltip.stale")
       : words.t("tooltip.reading").arg(String(root.current.name).replace(/[<>&]/g, "")).arg(root.degrees(root.current.temperature))
-    onPressed: function(mouseButton) { if (mouseButton === Qt.LeftButton) root.popupOpen = !root.popupOpen }
+    onPressed: function(mouseButton) {
+      if (mouseButton === Qt.LeftButton) root.popupOpen = !root.popupOpen
+      else if (mouseButton === Qt.RightButton) root.toggleTemperature()
+    }
   }
 
   PopupCard {

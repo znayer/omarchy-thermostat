@@ -14,9 +14,10 @@
     "category": "Tools",
     "allowMultiple": false,
     "defaultSection": "right",
-    "defaults": { "demo": false, "thermostat": "", "refreshMinutes": 5 },
+    "defaults": { "demo": false, "showTemperature": false, "thermostat": "", "refreshMinutes": 5 },
     "schema": [
       { "key": "demo", "type": "boolean", "label": "Demo", "defaultValue": false, "description": "Use simulated thermostats instead of your Nest." },
+      { "key": "showTemperature", "type": "boolean", "label": "Show the temperature", "defaultValue": false, "description": "Beside the icon. Right-click the widget to switch it." },
       { "key": "thermostat", "type": "string", "label": "Thermostat", "defaultValue": "", "description": "Name of the one to show first, if you have several." },
       { "key": "refreshMinutes", "type": "integer", "label": "Minutes between readings", "min": 1, "max": 60, "step": 1, "defaultValue": 5 }
     ]
